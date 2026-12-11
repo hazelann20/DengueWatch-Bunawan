@@ -158,7 +158,7 @@ if "source" not in st.session_state: st.session_state.source="Original Kaggle CS
 d=st.session_state.historical
 st.sidebar.title("🛡️ DengueWatch")
 st.sidebar.caption("Community health information system")
-page=st.sidebar.radio("Navigation",["Bunawan Overview","Historical Trends","Data Management","Reports","About"])
+page=st.sidebar.radio("Navigation",["Bunawan Overview","Historical Trends","Recommendations","Data Management","Reports","About"])
 st.sidebar.divider()
 st.sidebar.caption("Academic prototype | Published aggregate data only")
 def section(title,sub):
@@ -203,6 +203,62 @@ elif page=="Historical Trends":
     with st.expander("Inspect source records and mortality flags"):
         st.dataframe(f[REQUIRED+["Quality_flag"]],hide_index=True,use_container_width=True)
     csv_button(f[REQUIRED+["Quality_flag"]],"historical_filtered.csv")
+elif page=="Recommendations":
+    section("Community health recommendations","Decision-support for review by the Bunawan Municipal Health Office")
+    st.info("These are evidence-based planning suggestions, not a risk prediction, clinical advice or an official alert. Local data are a dated snapshot; regional history is only a planning reference.")
+    WHO="https://www.who.int/news-room/fact-sheets/detail/dengue-and-severe-dengue/"
+    rows=[]
+    def recommendation(topic,evidence,action,owner,source):
+        rows.append({"Recommendation":topic,"Evidence":evidence,"Suggested action":action,"Suggested responsible group":owner,"Source":source})
+    # Local case burden: stated as counts, not a population-adjusted risk rank.
+    match=local[local.Municipality.eq("Bunawan")]
+    if not match.empty:
+        count=int(match.Reported_cases.iloc[0])
+        snapshot=str(match.As_of.iloc[0])
+        same=local[local.As_of.eq(match.As_of.iloc[0])]
+        total=int(same.Reported_cases.sum())
+        rank=int((same.Reported_cases>count).sum()+1)
+        c1,c2,c3=st.columns(3)
+        c1.metric("Bunawan reported cases",f"{count:,}")
+        c2.metric("Case-count rank",f"{rank} of {len(same)}")
+        c3.metric("Share of reported cases",f"{count/total:.1%}" if total else "N/A")
+        st.caption(f"Snapshot as of {snapshot}. Rank and share describe case counts, not dengue incidence or risk.")
+        recommendation("Review local surveillance",f"Bunawan: {count:,} reported cases; rank {rank} of {len(same)} by count as of {snapshot}.","Review the latest official municipal and barangay reports, verify case definitions, and discuss appropriate follow-up with health staff.","Municipal Health Office and barangay health workers",LOCAL)
+    # Historical patterns: use only complete years so unequal coverage cannot skew the month comparison.
+    st.subheader("Historical planning reference")
+    regions=sorted(d.Region.unique())
+    region=st.selectbox("Historical region",regions,index=regions.index("Region XIII") if "Region XIII" in regions else 0)
+    regional=d[d.Region.eq(region)]
+    complete=regional.groupby("Year").Month.nunique()
+    complete_years=sorted(complete[complete.eq(12)].index.tolist())
+    picked=st.multiselect("Complete historical years",complete_years,default=complete_years,key="recommend_years_"+region)
+    if picked:
+        f=regional[regional.Year.isin(picked)]
+        averages=f.groupby("Month").Dengue_Cases.mean().reindex(MONTHS)
+        top=averages.nlargest(3)
+        label=", ".join(top.index.tolist())
+        chart_df=averages.rename("Average reported cases").rename_axis("Month").reset_index()
+        chart_df["Month"]=[f"{i+1:02d} {m[:3]}" for i,m in enumerate(chart_df.Month)]
+        st.bar_chart(chart_df,x="Month",y="Average reported cases")
+        st.caption(f"{region}; selected complete years: {', '.join(map(str,picked))}. Highest historical monthly averages: {label}. This does not forecast Bunawan cases.")
+        recommendation("Plan ahead of historical peak months",f"{region}, selected complete years: {', '.join(map(str,picked))}; highest average months: {label}.","Consider scheduling community awareness and prevention activities before the historically busier months; check current MHO reports before choosing dates.","Municipal Health Office, barangay officials and schools",st.session_state.source)
+    else:
+        st.warning("Select at least one complete year to compare historical months.")
+    flagged=int(regional.Quality_flag.sum())
+    if flagged:
+        recommendation("Verify historical data quality",f"{region}: {flagged} records where deaths exceed cases in the active dataset.","Ask the data custodian to verify anomalous values; do not use the unverified death counts to calculate mortality rates.","Data administrator / health information officer",st.session_state.source)
+    recommendation("Support community source reduction","Published provincial outbreak guidance and WHO dengue prevention guidance.","Coordinate community clean-up and weekly checks of water-holding containers; cover, empty or clean containers as appropriate.","Barangay officials, households and schools",WHO)
+    recommendation("Coordinate risk communication","Local health authorities have promoted community participation and early consultation.","Share official dengue prevention messages and refer residents to the local health facility for medical concerns. Follow health-authority guidance on any vector-control activity.","Municipal Health Office and barangay health workers",OFFICIAL)
+    recommendation("Refresh the local data","The local dataset is a single dated snapshot; no recent barangay-level records or population denominators are bundled.","Request updated aggregate case reports, reporting dates and relevant population denominators before estimating incidence or identifying priority barangays.","Health information officer",LOCAL)
+    st.subheader("Recommended actions")
+    for idx,r in enumerate(rows,1):
+        with st.container(border=True):
+            st.markdown(f"**{idx}. {r['Recommendation']}**")
+            st.caption(r["Evidence"])
+            st.write(r["Suggested action"])
+            st.caption("Suggested responsible group: "+r["Suggested responsible group"])
+    st.caption(f"Public health guidance: [Province of Agusan del Sur]({OFFICIAL}) and [World Health Organization]({WHO}).")
+    st.download_button("Download recommendations (CSV)",pd.DataFrame(rows).to_csv(index=False).encode(),file_name="denguewatch_recommendations.csv",mime="text/csv")
 elif page=="Data Management":
     section("Dataset management","Validate a replacement historical CSV without overwriting the bundled data")
     st.caption("Active source: "+st.session_state.source)
