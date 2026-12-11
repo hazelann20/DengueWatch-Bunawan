@@ -3,6 +3,8 @@ import hmac
 from pathlib import Path
 import pandas as pd
 import streamlit as st
+import altair as alt
+import html
 import base64
 import zlib
 import io
@@ -41,10 +43,79 @@ LOCAL="https://mindanaodailynews.com/agusan-del-sur-logs-2018-dengue-cases-14-de
 OFFICIAL="https://agusandelsur.gov.ph/2026/10/02/agusan-del-sur-declares-province-wide-dengue-outbreak/"
 st.set_page_config(page_title="DengueWatch",page_icon="🛡️",layout="wide")
 st.markdown("""<style>
-.block-container{padding-top:2rem;max-width:1250px}
-[data-testid="stMetric"]{background:#f0f8f7;border:1px solid #d9e8e6;padding:16px;border-radius:12px}
-[data-testid="stMetricValue"]{color:#12665d}
+:root{--ink:#163747;--teal:#087F75;--navy:#102F42;--muted:#647D89;--line:#DCE9E9;--soft:#F3F8F8;}
+.stApp{background:#F4F8FA;color:var(--ink)}
+[data-testid="stMain"]{background:#F4F8FA}
+[data-testid="stHeader"]{background:rgba(244,248,250,.94)}
+.block-container{padding:1.65rem 2.6rem 3rem;max-width:1480px}
+[data-testid="stSidebar"]{background:linear-gradient(180deg,#143B50 0%,#102F42 55%,#0D2636 100%);border-right:0;color:#fff}
+[data-testid="stSidebar"] [data-testid="stSidebarContent"]{padding-top:1.8rem}
+[data-testid="stSidebar"] label, [data-testid="stSidebar"] p, [data-testid="stSidebar"] span,
+[data-testid="stSidebar"] [data-testid="stMarkdownContainer"]{color:#E6F4F4!important}
+[data-testid="stSidebar"] [data-testid="stRadio"] label{padding:.70rem .80rem;border-radius:10px;margin:2px 0;background:transparent;transition:background .15s ease}
+[data-testid="stSidebar"] [data-testid="stRadio"] label:hover{background:#214B5C}
+[data-testid="stSidebar"] [data-testid="stRadio"] label:has(input:checked){background:#147B77;border-left:3px solid #74E2C9}
+[data-testid="stSidebar"] [data-testid="stRadio"] label:has(input:checked) p {font-weight:700}
+[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"]{gap:3px}
+[data-testid="stSidebar"] [data-baseweb="select"] span, [data-testid="stSidebar"] [data-baseweb="select"] input {color:#163747!important}
+.dw-brand{display:flex;gap:12px;align-items:center;padding:0 0 23px}
+.dw-logo{background:#19A89A;border-radius:15px;box-shadow:0 4px 16px #062E3655;display:flex;align-items:center;justify-content:center;width:52px;height:52px;flex-shrink:0}
+.dw-brand-name{font-size:23px;font-weight:800;color:#fff;line-height:1.08;letter-spacing:-.7px}
+.dw-brand-sub{font-size:11px;color:#A9D4D4;letter-spacing:1.3px;text-transform:uppercase;margin-top:6px}
+.dw-sidebar-note{border:1px solid #396273;padding:14px;border-radius:11px;margin-top:8px;font-size:12px;line-height:1.55;color:#C0D8DB}
+.dw-sidebar-note b{color:#72DED0}
+.dw-hero{position:relative;overflow:hidden;background:linear-gradient(112deg,#102F42 0%,#15566A 60%,#087F75 100%);color:#fff;
+ border-radius:20px;padding:28px 32px;margin:4px 0 18px;box-shadow:0 7px 24px #153C4C17;min-height:152px}
+.dw-hero::after{content:"";position:absolute;right:-90px;top:-116px;width:340px;height:340px;border:1px solid #FFFFFF36;border-radius:50%;box-shadow:0 0 0 38px #FFFFFF0C,0 0 0 76px #FFFFFF08;pointer-events:none}
+.dw-kicker{font-size:11px;text-transform:uppercase;letter-spacing:2px;font-weight:700;color:#9AF0DC;margin-bottom:9px}
+.dw-hero h1{font-size:clamp(26px,3vw,38px);line-height:1.12;color:white!important;margin:0!important;padding:0!important;letter-spacing:-1px;font-weight:800;position:relative;z-index:1}
+.dw-hero p{color:#D3EBEC!important;margin:11px 0 0;font-size:14px;max-width:950px;position:relative;z-index:1}
+.dw-pill{display:inline-block;margin-top:17px;border:1px solid #FFFFFF3C;background:#FFFFFF15;color:#E1FFFA;padding:5px 11px;border-radius:20px;font-size:11px;font-weight:700}
+[data-testid="stMetric"]{background:#fff;border:1px solid #DAE7E8;border-top:4px solid #0C8A7F;padding:18px 20px 20px;border-radius:15px;box-shadow:0 3px 12px #183D4810;min-height:114px}
+[data-testid="stMetricLabel"]{font-size:13px!important;color:#4B6975!important}
+[data-testid="stMetricValue"]{color:#123E4F!important;font-weight:800;font-size:clamp(27px,3vw,39px)!important;letter-spacing:-1.2px}
+[data-testid="stMetricLabel"] p{font-weight:650;color:#4B6975!important}
+[data-testid="stVerticalBlockBorderWrapper"]{background:#fff;border-color:#DCE9E9!important;border-radius:16px!important;box-shadow:0 3px 12px #183D480B}
+[data-testid="stMarkdownContainer"] h2,[data-testid="stMarkdownContainer"] h3{color:#163747;font-size:21px;letter-spacing:-.4px}
+[data-testid="stCaptionContainer"] p{color:#5A747F}
+[data-testid="stDataFrame"]{border-radius:12px;border:1px solid #DCE9E9;overflow:hidden}
+[data-testid="stDownloadButton"] button,[data-testid="stButton"] button,[data-testid="stFormSubmitButton"] button{border-radius:10px;border:1px solid #087F75;font-weight:650;color:#087F75;background:#fff}
+[data-testid="stDownloadButton"] button:hover,[data-testid="stButton"] button:hover,[data-testid="stFormSubmitButton"] button:hover{background:#087F75;color:#fff;border-color:#087F75}
+[data-testid="stAlert"]{border-radius:12px}
+.dw-panel-kicker{font-size:10px;font-weight:800;color:#0A8277;text-transform:uppercase;letter-spacing:1.5px;margin-bottom:4px}
+.dw-mini{background:#EFF8F7;border-radius:13px;border:1px solid #D5E9E6;padding:14px 16px;margin:9px 0}
+.dw-mini b{font-size:23px;color:#087F75}
+.dw-mini small{color:#55717B;display:block;font-size:12px}
+.dw-action-no{display:inline-block;background:#DFF3F0;color:#087F75;padding:5px 10px;border-radius:8px;font-size:11px;font-weight:800;letter-spacing:1px;margin-bottom:8px}
+.dw-bottom{border-top:1px solid #DCE9E9;margin-top:30px;padding-top:13px;color:#718C98;font-size:12px;display:flex;justify-content:space-between;gap:10px}
+@media(max-width:768px){.block-container{padding:1rem 1rem 2rem}.dw-hero{padding:22px 20px}.dw-hero h1{font-size:27px}.dw-bottom{display:block}}
 </style>""",unsafe_allow_html=True)
+
+TEAL="#087F75"; NAVY="#164558"; MUTED="#5A747F"; PALE="#B2DAD5"; ORANGE="#E0A452"
+def finish_chart(chart,height=310):
+    return (chart.properties(height=height,background="white")
+      .configure_view(stroke=None)
+      .configure_axis(labelColor=MUTED,titleColor=MUTED,labelFontSize=11,titleFontSize=12,gridColor="#E7EFF0",domain=False,ticks=False)
+      .configure_legend(labelColor=MUTED,titleColor=MUTED)
+      .configure_title(color=NAVY,fontSize=14))
+def line_plot(data):
+    c=alt.Chart(data).mark_line(color=TEAL,strokeWidth=3,point=alt.OverlayMarkDef(filled=True,size=36)).encode(
+      x=alt.X("Date:T",title="Month"),y=alt.Y("Dengue_Cases:Q",title="Reported cases",scale=alt.Scale(zero=True)),
+      tooltip=[alt.Tooltip("Date:T",title="Month",format="%b %Y"),alt.Tooltip("Dengue_Cases:Q",title="Reported cases",format=",")])
+    st.altair_chart(finish_chart(c,340),use_container_width=True)
+def vertical_plot(data,x,y,xtitle,ytitle,order=None):
+    c=alt.Chart(data).mark_bar(color=TEAL,cornerRadiusTopLeft=5,cornerRadiusTopRight=5).encode(
+        x=alt.X(f"{x}:N",title=xtitle,sort=order if order else "ascending",axis=alt.Axis(labelAngle=0)),
+        y=alt.Y(f"{y}:Q",title=ytitle,scale=alt.Scale(zero=True)),
+        tooltip=[alt.Tooltip(f"{x}:N",title=xtitle),alt.Tooltip(f"{y}:Q",title=ytitle,format=",.1f" if "Average" in y else ",")])
+    st.altair_chart(finish_chart(c,270),use_container_width=True)
+def horizontal_plot(data,category,value,title,highlight=None):
+    color=alt.condition(alt.datum[category]==highlight,alt.value(TEAL),alt.value(PALE)) if highlight else alt.value(TEAL)
+    bar=alt.Chart(data).mark_bar(cornerRadiusEnd=5,size=17).encode(
+      y=alt.Y(f"{category}:N",sort="-x",title=None,axis=alt.Axis(labelLimit=190)),
+      x=alt.X(f"{value}:Q",title=title,scale=alt.Scale(zero=True)),
+      color=color,tooltip=[alt.Tooltip(f"{category}:N",title="Location"),alt.Tooltip(f"{value}:Q",title=title,format=",")])
+    st.altair_chart(finish_chart(bar,max(310,24*len(data))),use_container_width=True)
 # Exact compressed copies of the source CSVs, used only when no local file exists.
 # No synthetic data, API requests, or external download required.
 BUNDLED_CSV = {
@@ -156,13 +227,18 @@ if "historical" not in st.session_state: st.session_state.historical=base
 if "admin" not in st.session_state: st.session_state.admin=False
 if "source" not in st.session_state: st.session_state.source="Original Kaggle CSV"
 d=st.session_state.historical
-st.sidebar.title("🛡️ DengueWatch")
-st.sidebar.caption("Community health information system")
-page=st.sidebar.radio("Navigation",["Bunawan Overview","Historical Trends","Recommendations","Data Management","Reports","About"])
+st.sidebar.markdown("""
+<div class="dw-brand"><div class="dw-logo">
+<svg width="33" height="33" viewBox="0 0 40 40" fill="none"><path d="M20 3L34 9V20C34 28 28 34 20 37C12 34 6 28 6 20V9L20 3Z" stroke="white" stroke-width="2.5" stroke-linejoin="round"/><path d="M11 21H16L19 14L23 27L26 21H30" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+</div><div><div class="dw-brand-name">DengueWatch</div><div class="dw-brand-sub">Community health</div></div></div>
+""",unsafe_allow_html=True)
+PAGES=["Bunawan Overview","Historical Trends","Recommendations","Data Management","Reports","About"]
+NAV_ICONS={"Bunawan Overview":"▦","Historical Trends":"↗","Recommendations":"✚","Data Management":"▤","Reports":"▥","About":"ⓘ"}
+page=st.sidebar.radio("WORKSPACE",PAGES,format_func=lambda x:x)
 st.sidebar.divider()
-st.sidebar.caption("Academic prototype | Published aggregate data only")
+st.sidebar.markdown("""<div class="dw-sidebar-note"><b>● &nbsp; DATA WORKSPACE</b><br>Academic prototype<br>Bunawan, Agusan del Sur<br><br>Published aggregate data only.<br>No real-time surveillance.</div>""",unsafe_allow_html=True)
 def section(title,sub):
-    st.title(title);st.caption(sub)
+    st.markdown(f"""<div class="dw-hero"><div class="dw-kicker">DengueWatch &nbsp; / &nbsp; {html.escape(page)}</div><h1>{html.escape(title)}</h1><p>{html.escape(sub)}</p><span class="dw-pill">● &nbsp; Published secondary data</span></div>""",unsafe_allow_html=True)
 def csv_button(df,name):
     st.download_button("Download CSV",df.to_csv(index=False).encode(),file_name=name,mime="text/csv")
 def filters(prefix):
@@ -177,9 +253,32 @@ if page=="Bunawan Overview":
     a=int(local.Reported_cases.sum())
     cols=st.columns(4)
     for c,(label,v) in zip(cols,[("Bunawan cases",f"{b:,}"),("Province cases",f"{a:,}"),("Bunawan share",f"{b/a:.1%}"),("Municipalities / city",len(local))]): c.metric(label,v)
-    st.subheader("Community comparison")
-    st.bar_chart(local.set_index("Municipality")["Reported_cases"])
-    st.dataframe(local[["Municipality","Reported_cases","As_of"]],hide_index=True,use_container_width=True)
+    left,right=st.columns([2.25,1],gap="medium")
+    with left:
+        with st.container(border=True):
+            st.markdown('<div class="dw-panel-kicker">Community intelligence</div>',unsafe_allow_html=True)
+            st.subheader("Reported cases by municipality / city")
+            st.caption("Sorted by total reported cases. Bunawan is highlighted in teal.")
+            horizontal_plot(local,"Municipality","Reported_cases","Reported cases","Bunawan")
+    with right:
+        with st.container(border=True):
+            st.markdown('<div class="dw-panel-kicker">Bunawan profile</div>',unsafe_allow_html=True)
+            st.subheader("Share of provincial report")
+            share=pd.DataFrame({"Area":["Bunawan","Other municipalities / city"],"Cases":[b,a-b]})
+            donut=alt.Chart(share).mark_arc(innerRadius=64,outerRadius=91,cornerRadius=4).encode(
+               theta=alt.Theta("Cases:Q"),
+               color=alt.Color("Area:N",scale=alt.Scale(domain=["Bunawan","Other municipalities / city"],range=[TEAL,"#E0EFED"]),legend=None),
+               tooltip=["Area:N",alt.Tooltip("Cases:Q",format=",")])
+            label=alt.Chart(pd.DataFrame({"text":[f"{b/a:.1%}" if a else "N/A"]})).mark_text(size=27,fontWeight="bold",color=NAVY).encode(text="text:N")
+            st.altair_chart(finish_chart(donut+label,210),use_container_width=True)
+            rank=int((local.Reported_cases>b).sum()+1)
+            st.markdown(f'<div class="dw-mini"><small>Rank by reported case count</small><b>{rank} of {len(local)}</b><small>Not an incidence or risk ranking</small></div>',unsafe_allow_html=True)
+            st.markdown(f'<div class="dw-mini"><small>Reporting date</small><b style="font-size:18px">{html.escape(str(local.As_of.iloc[0]))}</b><small>Single published snapshot</small></div>',unsafe_allow_html=True)
+    with st.container(border=True):
+        st.markdown('<div class="dw-panel-kicker">Source records</div>',unsafe_allow_html=True)
+        st.subheader("Municipality / city case ledger")
+        st.dataframe(local[["Municipality","Reported_cases","As_of"]],hide_index=True,use_container_width=True)
+        csv_button(local,"agusan_del_sur_snapshot.csv")
     st.caption(f"Source: [PHO situationer via Mindanao Daily News]({LOCAL}). [Province outbreak announcement]({OFFICIAL}).")
     st.info("This is one dated report, not real-time surveillance. Historical Kaggle records are available separately under Historical Trends.")
 elif page=="Historical Trends":
@@ -191,14 +290,19 @@ elif page=="Historical Trends":
     a.metric("Reported cases",f"{int(f.Dengue_Cases.sum()):,}")
     b.metric("Region-month records",len(f))
     c.metric("Flagged mortality values",int(f.Quality_flag.sum()))
-    st.line_chart(f.groupby("Date").Dengue_Cases.sum(),x_label="Month",y_label="Reported cases")
+    with st.container(border=True):
+        st.markdown('<div class="dw-panel-kicker">Time series</div>',unsafe_allow_html=True)
+        st.subheader("Monthly reported dengue cases")
+        line_plot(f.groupby("Date",as_index=False).Dengue_Cases.sum())
     left,right=st.columns(2)
     with left:
-        st.subheader("Annual totals")
-        st.bar_chart(f.groupby("Year").Dengue_Cases.sum(),y_label="Cases")
+        with st.container(border=True):
+            st.subheader("Annual totals")
+            vertical_plot(f.groupby("Year",as_index=False).Dengue_Cases.sum(),"Year","Dengue_Cases","Year","Reported cases")
     with right:
-        st.subheader("Cases by region")
-        st.bar_chart(f.groupby("Region").Dengue_Cases.sum())
+        with st.container(border=True):
+            st.subheader("Cases by region")
+            horizontal_plot(f.groupby("Region",as_index=False).Dengue_Cases.sum(),"Region","Dengue_Cases","Reported cases")
     st.warning("Mortality rates are withheld because the original dataset contains inconsistent death counts. Case totals are as reported, not independently verified.")
     with st.expander("Inspect source records and mortality flags"):
         st.dataframe(f[REQUIRED+["Quality_flag"]],hide_index=True,use_container_width=True)
@@ -239,7 +343,9 @@ elif page=="Recommendations":
         label=", ".join(top.index.tolist())
         chart_df=averages.rename("Average reported cases").rename_axis("Month").reset_index()
         chart_df["Month"]=[f"{i+1:02d} {m[:3]}" for i,m in enumerate(chart_df.Month)]
-        st.bar_chart(chart_df,x="Month",y="Average reported cases")
+        with st.container(border=True):
+            st.markdown('<div class="dw-panel-kicker">Historical monthly averages</div>',unsafe_allow_html=True)
+            vertical_plot(chart_df,"Month","Average reported cases","Month","Average reported cases",chart_df.Month.tolist())
         st.caption(f"{region}; selected complete years: {', '.join(map(str,picked))}. Highest historical monthly averages: {label}. This does not forecast Bunawan cases.")
         recommendation("Plan ahead of historical peak months",f"{region}, selected complete years: {', '.join(map(str,picked))}; highest average months: {label}.","Consider scheduling community awareness and prevention activities before the historically busier months; check current MHO reports before choosing dates.","Municipal Health Office, barangay officials and schools",st.session_state.source)
     else:
@@ -253,7 +359,8 @@ elif page=="Recommendations":
     st.subheader("Recommended actions")
     for idx,r in enumerate(rows,1):
         with st.container(border=True):
-            st.markdown(f"**{idx}. {r['Recommendation']}**")
+            st.markdown(f'<span class="dw-action-no">ACTION {idx:02d}</span>',unsafe_allow_html=True)
+            st.markdown(f"### {r['Recommendation']}")
             st.caption(r["Evidence"])
             st.write(r["Suggested action"])
             st.caption("Suggested responsible group: "+r["Suggested responsible group"])
@@ -310,3 +417,6 @@ else:
 
 The data sources cover different periods and geographic levels and are never merged as if they were the same. Barangay or individual patient records are not available. This prototype is not a diagnostic tool, forecast, or official surveillance system.""")
     st.warning("18 original rows have deaths greater than cases. Mortality totals and rates are not interpreted.")
+
+
+st.markdown('<div class="dw-bottom"><span>DengueWatch • IS 108 System Analysis and Design</span><span>Bunawan, Agusan del Sur · Academic prototype</span></div>',unsafe_allow_html=True)
