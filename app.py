@@ -3,7 +3,38 @@ import hmac
 from pathlib import Path
 import pandas as pd
 import streamlit as st
-from data_tools import validate, REQUIRED
+import base64
+import zlib
+import io
+
+# Integrated validation; the application can run with app.py alone.
+"""Validation for historical records. Raw values are retained, not guessed."""
+import pandas as pd
+import calendar
+MONTHS = list(calendar.month_name)[1:]
+REQUIRED = ["Month","Year","Region","Dengue_Cases","Dengue_Deaths"]
+KEY = ["Region","Year","Month"]
+def validate(data):
+    missing = set(REQUIRED)-set(data.columns)
+    if missing:
+        raise ValueError("Missing columns: " + ", ".join(sorted(missing)))
+    d=data[REQUIRED].copy()
+    for c in ["Month","Region"]:
+        if d[c].isna().any(): raise ValueError(f"{c} contains missing values.")
+        d[c]=d[c].astype(str).str.strip()
+    if not d.Month.isin(MONTHS).all() or (d.Region=="").any(): raise ValueError("Invalid month or region.")
+    for c in ["Year","Dengue_Cases","Dengue_Deaths"]:
+        n=pd.to_numeric(d[c], errors="coerce")
+        if n.isna().any() or (n<0).any() or (n%1!=0).any():
+            raise ValueError(f"{c} must contain nonnegative integers.")
+        d[c]=n.astype(int)
+    if not d.Year.between(1900,2100).all(): raise ValueError("Invalid year.")
+    if d.duplicated(KEY).any(): raise ValueError("Duplicate region/year/month keys.")
+    if d.empty: raise ValueError("No records found.")
+    d["Date"]=pd.to_datetime(dict(year=d.Year,month=d.Month.map({x:i+1 for i,x in enumerate(MONTHS)}),day=1))
+    d["Quality_flag"]=d.Dengue_Deaths>d.Dengue_Cases
+    return d.sort_values(["Date","Region"]).reset_index(drop=True)
+
 ROOT=Path(__file__).resolve().parent
 KAGGLE="https://www.kaggle.com/datasets/vincentgupo/dengue-cases-in-the-philippines"
 LOCAL="https://mindanaodailynews.com/agusan-del-sur-logs-2018-dengue-cases-14-deaths/"
@@ -14,9 +45,112 @@ st.markdown("""<style>
 [data-testid="stMetric"]{background:#f0f8f7;border:1px solid #d9e8e6;padding:16px;border-radius:12px}
 [data-testid="stMetricValue"]{color:#12665d}
 </style>""",unsafe_allow_html=True)
+# Exact compressed copies of the source CSVs, used only when no local file exists.
+# No synthetic data, API requests, or external download required.
+BUNDLED_CSV = {
+    "ph_dengue_cases2016-2020.csv": (
+        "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"
+    ),
+    "agusan_del_sur_2026.csv": (
+        "eNqVkktugzAURedZhRfgSEACpMOmH1UVaVFSdRrdmhf0JGQjfxqR1beZ4ZlZwDnvXl8fgmbFIwb2k3x0Z3ORRxqN9dSdFRw5eTLB"
+        "KlodjYNlI4usqNZ5ts5yWW43sn37FI59gGejyYpfhjiw7qBhxDN4mMQHXd3qBC1eLbRipyJJUefJkj2m0P+Lnu5h547iIdnRGEs+"
+        "TpBt0xMEjSv0HM93WTLeWuNGstyhixR5eoIGosVtTi+4/4UByvQmKlBXi1ZsArsIT9/v5V4e+oY5X+3S41vS8XZV+sN9kw00RKfL"
+        "Rc09xLtxdIkUmzpdwT/o4aOvVybTf09fLlI="
+    ),
+}
+def read_dataset(filename):
+    for path in (ROOT / "data" / filename, ROOT / filename):
+        if path.is_file():
+            return pd.read_csv(path)
+    return pd.read_csv(io.BytesIO(zlib.decompress(base64.b64decode(BUNDLED_CSV[filename]))))
+
 @st.cache_data
 def load():
-    return validate(pd.read_csv(ROOT/"data/ph_dengue_cases2016-2020.csv")),pd.read_csv(ROOT/"data/agusan_del_sur_2026.csv").sort_values("Reported_cases",ascending=False)
+    return validate(read_dataset("ph_dengue_cases2016-2020.csv")), read_dataset("agusan_del_sur_2026.csv").sort_values("Reported_cases", ascending=False)
 base,local=load()
 if "historical" not in st.session_state: st.session_state.historical=base
 if "admin" not in st.session_state: st.session_state.admin=False
